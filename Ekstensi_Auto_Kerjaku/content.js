@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Auto Fill Kerjaku Indramayu bertenaga AI Gemini
 // @namespace    http://tampermonkey.net/
-// @version      2.2
+// @version      2.3
 // @description  Otomatis mengisi form aktivitas Kerjaku Indramayu menggunakan Google Gemini AI atau copy-paste Excel (TSV)
 // @author       Wawan Siswanto
 // @match        https://kerjaku.indramayukab.go.id/*
@@ -75,105 +75,463 @@
     let isRunning = false;
     let generatedActivities = []; // List aktivitas hasil AI
 
+    // --- Injeksi CSS Responsif untuk Desktop, Tablet, & Ponsel ---
+    if (!document.getElementById('tm-kerjaku-ui-style')) {
+        const uiStyle = document.createElement('style');
+        uiStyle.id = 'tm-kerjaku-ui-style';
+        uiStyle.textContent = `
+            #tm-kerjaku-panel {
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                width: 92%;
+                max-width: 390px;
+                max-height: 86vh;
+                max-height: 86dvh;
+                background-color: rgba(255, 255, 255, 0.97);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
+                color: #1f2937;
+                padding: 0;
+                border: 1px solid rgba(229, 231, 235, 0.9);
+                border-radius: 16px;
+                z-index: 999999;
+                box-shadow: 0 12px 40px -10px rgba(0, 0, 0, 0.25), 0 0 20px rgba(99, 102, 241, 0.15);
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 12px;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                transition: opacity 0.25s ease, transform 0.25s ease;
+                box-sizing: border-box;
+            }
+            #tm-kerjaku-panel * {
+                box-sizing: border-box;
+            }
+            #tm-kerjaku-panel.tm-collapsed #tm-tabs-bar,
+            #tm-kerjaku-panel.tm-collapsed #tm-content-body {
+                display: none !important;
+            }
+            #tm-kerjaku-panel.tm-collapsed #tm-drag-handle {
+                border-radius: 15px;
+            }
+            #tm-drag-handle {
+                background: linear-gradient(135deg, #4f46e5, #7c3aed);
+                padding: 12px 14px;
+                cursor: move;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                user-select: none;
+                -webkit-user-select: none;
+                touch-action: none;
+                border-top-left-radius: 15px;
+                border-top-right-radius: 15px;
+                flex-shrink: 0;
+                position: relative;
+            }
+            .tm-sheet-grip {
+                display: none;
+                width: 38px;
+                height: 4px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.45);
+                position: absolute;
+                top: 6px;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+            .tm-hdr-btn {
+                background: rgba(255, 255, 255, 0.2);
+                border: none;
+                color: white;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+                transition: background 0.15s ease;
+            }
+            .tm-hdr-btn:hover {
+                background: rgba(255, 255, 255, 0.32);
+            }
+            #tm-tabs-bar {
+                display: flex;
+                background: #f3f4f6;
+                border-bottom: 1px solid #e5e7eb;
+                padding: 4px;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .tm-tab-btn {
+                flex: 1;
+                padding: 8px 6px;
+                border: none;
+                background: transparent;
+                border-radius: 8px;
+                font-weight: 500;
+                font-size: 12px;
+                color: #6b7280;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                transition: all 0.2s;
+                white-space: nowrap;
+            }
+            .tm-tab-btn.tm-tab-active {
+                background: white;
+                color: #4f46e5;
+                font-weight: 600;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+            }
+            #tm-content-body {
+                padding: 14px;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                flex: 1;
+                min-height: 0;
+            }
+            #tm-ai-settings {
+                margin-bottom: 12px;
+                background: #f9fafb;
+                border: 1px solid #e5e7eb;
+                border-radius: 10px;
+                overflow: hidden;
+            }
+            #tm-ai-settings > summary {
+                list-style: none;
+                cursor: pointer;
+                padding: 9px 11px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                font-weight: 600;
+                font-size: 11px;
+                color: #374151;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+            #tm-ai-settings > summary::-webkit-details-marker {
+                display: none;
+            }
+            #tm-ai-settings[open] > summary {
+                border-bottom: 1px solid #e5e7eb;
+                background: #f3f4f6;
+            }
+            #tm-ai-settings .tm-settings-body {
+                padding: 10px 11px;
+            }
+            /* Modern Toggle Switch */
+            .tm-switch {
+                position: relative;
+                display: inline-block;
+                width: 40px;
+                height: 22px;
+                flex-shrink: 0;
+                cursor: pointer;
+            }
+            .tm-switch input {
+                opacity: 0;
+                width: 0;
+                height: 0;
+                position: absolute;
+            }
+            .tm-slider {
+                position: absolute;
+                inset: 0;
+                background-color: #d1d5db;
+                transition: 0.2s;
+                border-radius: 999px;
+            }
+            .tm-slider::before {
+                position: absolute;
+                content: "";
+                height: 16px;
+                width: 16px;
+                left: 3px;
+                bottom: 3px;
+                background-color: white;
+                transition: 0.2s;
+                border-radius: 50%;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+            }
+            .tm-switch input:checked + .tm-slider {
+                background-color: #4f46e5;
+            }
+            .tm-switch input:checked + .tm-slider::before {
+                transform: translateX(18px);
+            }
+            .tm-tool-card {
+                background: #f9fafb;
+                border: 1px solid #e5e7eb;
+                border-radius: 10px;
+                padding: 11px 12px;
+                margin-bottom: 10px;
+            }
+            /* Floating Dock (FAB + Quick Action) */
+            #tm-fab-dock {
+                position: fixed;
+                bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+                right: 18px;
+                z-index: 999998;
+                display: none;
+                align-items: center;
+                gap: 8px;
+                touch-action: none;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+            #tm-fab-quick-check {
+                display: none;
+                align-items: center;
+                gap: 6px;
+                height: 44px;
+                padding: 0 14px;
+                border-radius: 999px;
+                background: linear-gradient(135deg, #2563eb, #4f46e5);
+                color: white;
+                border: none;
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 12px;
+                font-weight: 600;
+                cursor: pointer;
+                box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+                white-space: nowrap;
+            }
+            #tm-fab-toggle {
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                background: linear-gradient(135deg, #4f46e5, #7c3aed);
+                color: white;
+                border: none;
+                box-shadow: 0 4px 16px rgba(79, 70, 229, 0.45);
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+            }
+            /* Toast Notifikasi Singkat */
+            #tm-toast {
+                position: fixed;
+                bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+                right: 18px;
+                max-width: min(320px, calc(100vw - 36px));
+                background: rgba(17, 24, 39, 0.92);
+                color: white;
+                padding: 10px 14px;
+                border-radius: 10px;
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 12px;
+                line-height: 1.4;
+                z-index: 1000000;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+                opacity: 0;
+                transform: translateY(8px);
+                pointer-events: none;
+                transition: opacity 0.25s ease, transform 0.25s ease;
+            }
+            #tm-toast.tm-toast-show {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            /* Optimasi Layar Sentuh (Tablet & Ponsel) */
+            @media (pointer: coarse), (max-width: 900px) {
+                .tm-hdr-btn {
+                    width: 36px;
+                    height: 36px;
+                }
+                .tm-tab-btn {
+                    min-height: 40px;
+                    font-size: 12.5px;
+                }
+                #tm-kerjaku-panel input[type="text"],
+                #tm-kerjaku-panel input[type="password"],
+                #tm-kerjaku-panel input[type="date"],
+                #tm-kerjaku-panel input[type="time"],
+                #tm-kerjaku-panel input[type="number"],
+                #tm-kerjaku-panel select,
+                #tm-kerjaku-panel textarea {
+                    font-size: 14px !important;
+                    padding: 9px 11px !important;
+                }
+                #tm-kerjaku-panel #tm-api-key {
+                    padding-right: 40px !important;
+                }
+                #tm-kerjaku-panel button:not(.tm-hdr-btn):not(.tm-tab-btn):not(#tm-toggle-key-eye):not(.tm-btn-del-item):not(#tm-btn-clear-preview) {
+                    min-height: 42px;
+                    font-size: 13px !important;
+                }
+                #tm-kerjaku-panel .tm-btn-del-item {
+                    min-width: 32px;
+                    min-height: 32px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .tm-switch {
+                    width: 46px;
+                    height: 26px;
+                }
+                .tm-slider::before {
+                    height: 20px;
+                    width: 20px;
+                }
+                .tm-switch input:checked + .tm-slider::before {
+                    transform: translateX(20px);
+                }
+                .tm-desktop-shortcut-hint {
+                    display: none !important;
+                }
+            }
+            /* Mode Bottom Sheet untuk Ponsel (Layar <= 600px) */
+            @media (max-width: 600px) {
+                #tm-kerjaku-panel:not(.tm-dragged) {
+                    top: auto !important;
+                    bottom: 0 !important;
+                    left: 0 !important;
+                    right: 0 !important;
+                    width: 100% !important;
+                    max-width: 100% !important;
+                    max-height: 82dvh !important;
+                    border-radius: 18px 18px 0 0 !important;
+                    border-bottom: none;
+                    padding-bottom: env(safe-area-inset-bottom, 0px);
+                }
+                #tm-kerjaku-panel:not(.tm-dragged) #tm-drag-handle {
+                    padding-top: 18px;
+                    border-radius: 17px 17px 0 0;
+                }
+                #tm-kerjaku-panel:not(.tm-dragged) .tm-sheet-grip {
+                    display: block;
+                }
+                #tm-kerjaku-panel.tm-dragged {
+                    width: min(92vw, 380px) !important;
+                    max-height: 80dvh !important;
+                }
+                #tm-kerjaku-panel input[type="text"],
+                #tm-kerjaku-panel input[type="password"],
+                #tm-kerjaku-panel input[type="date"],
+                #tm-kerjaku-panel input[type="time"],
+                #tm-kerjaku-panel input[type="number"],
+                #tm-kerjaku-panel select,
+                #tm-kerjaku-panel textarea {
+                    font-size: 16px !important;
+                }
+                #tm-toast {
+                    left: 16px;
+                    right: 16px;
+                    max-width: none;
+                    text-align: center;
+                }
+            }
+        `;
+        document.head.appendChild(uiStyle);
+    }
+
     // --- Membuat UI Floating Panel ---
     const panel = document.createElement('div');
     panel.id = 'tm-kerjaku-panel';
-    panel.style.position = 'fixed';
-    panel.style.top = '20px';
-    panel.style.right = '20px';
-    panel.style.width = '92%';
-    panel.style.maxWidth = '390px';
-    panel.style.maxHeight = '90vh';
-    panel.style.backgroundColor = 'rgba(255, 255, 255, 0.96)';
-    panel.style.backdropFilter = 'blur(16px)';
-    panel.style.webkitBackdropFilter = 'blur(16px)';
-    panel.style.color = '#1f2937';
-    panel.style.padding = '0';
-    panel.style.border = '1px solid rgba(229, 231, 235, 0.8)';
-    panel.style.borderRadius = '16px';
-    panel.style.zIndex = '999999';
-    panel.style.boxShadow = '0 12px 40px -10px rgba(0,0,0,0.25), 0 0 20px rgba(99, 102, 241, 0.15)';
-    panel.style.fontFamily = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    panel.style.fontSize = '12px';
-    panel.style.display = 'flex';
-    panel.style.flexDirection = 'column';
-    panel.style.overflow = 'hidden';
-    panel.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
 
     panel.innerHTML = `
         <!-- Header Panel -->
-        <div id="tm-drag-handle" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); padding: 14px 16px; cursor: move; display: flex; align-items: center; justify-content: space-between; user-select: none; border-top-left-radius: 15px; border-top-right-radius: 15px;">
-            <h3 style="margin: 0; font-size: 15px; color: white; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+        <div id="tm-drag-handle">
+            <span class="tm-sheet-grip" aria-hidden="true"></span>
+            <h3 style="margin: 0; font-size: 14px; color: white; font-weight: 600; display: flex; align-items: center; gap: 7px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
                 Auto Fill Kerjaku
             </h3>
-            <div style="display: flex; gap: 8px; align-items: center;">
-                <span style="background: rgba(255,255,255,0.25); padding: 2px 7px; border-radius: 6px; font-size: 10px; color: white; font-weight: 700; letter-spacing: 0.5px;">v2.2 AI</span>
-                <button id="tm-btn-close" style="background: rgba(255,255,255,0.2); border: none; color: white; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;" title="Sembunyikan Panel (Ctrl+Q)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <span style="background: rgba(255,255,255,0.25); padding: 2px 7px; border-radius: 6px; font-size: 10px; color: white; font-weight: 700; letter-spacing: 0.5px;">v2.3 AI</span>
+                <button id="tm-btn-minimize" class="tm-hdr-btn" type="button" title="Lipat / Bentangkan Panel">
+                    <svg id="tm-minimize-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <button id="tm-btn-close" class="tm-hdr-btn" type="button" title="Sembunyikan Panel (Ctrl+Q)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
             </div>
         </div>
 
-        <!-- Tab Switcher -->
-        <div style="display: flex; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; padding: 4px;">
-            <button id="tm-tab-ai" style="flex: 1; padding: 8px 10px; border: none; background: white; border-radius: 8px; font-weight: 600; font-size: 12px; color: #4f46e5; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
+        <!-- Tab Switcher (3 Tab Ringkas) -->
+        <div id="tm-tabs-bar">
+            <button id="tm-tab-ai" class="tm-tab-btn tm-tab-active" type="button">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                Mode AI Gemini
+                AI Gemini
             </button>
-            <button id="tm-tab-manual" style="flex: 1; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; font-weight: 500; font-size: 12px; color: #6b7280; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                Mode Excel (TSV)
+            <button id="tm-tab-manual" class="tm-tab-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                Excel
+            </button>
+            <button id="tm-tab-tools" class="tm-tab-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                Alat Web
             </button>
         </div>
 
         <!-- Scrollable Content Body -->
-        <div id="tm-content-body" style="padding: 16px; overflow-y: auto; max-height: calc(90vh - 120px);">
+        <div id="tm-content-body">
             
             <!-- SECTION 1: MODE AI GEMINI -->
             <div id="tm-view-ai">
-                <!-- API Key -->
-                <div style="margin-bottom: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <label style="font-weight: 600; color: #374151; font-size: 11px;">1. GOOGLE GEMINI API KEY</label>
-                        <a href="https://aistudio.google.com/app/apikey" target="_blank" style="font-size: 10px; color: #4f46e5; text-decoration: none; font-weight: 500;">Dapatkan API Key ↗</a>
-                    </div>
-                    <div style="position: relative; display: flex; align-items: center;">
-                        <input type="password" id="tm-api-key" placeholder="AIzaSy..." style="width: 100%; box-sizing: border-box; padding: 8px 34px 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; font-family: monospace; outline: none; background: white;">
-                        <button id="tm-toggle-key-eye" type="button" style="position: absolute; right: 6px; background: none; border: none; cursor: pointer; color: #6b7280; padding: 4px; display: flex; align-items: center;" title="Lihat/Sembunyikan Key">
-                            <svg id="tm-eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                        </button>
-                    </div>
-                    <span id="tm-key-saved-badge" style="font-size: 10px; color: #059669; display: none; margin-top: 2px;">✓ API Key tersimpan otomatis di browser</span>
-                </div>
+                <!-- Pengaturan AI (Bisa Dilipat agar Hemat Ruang di Tablet/HP) -->
+                <details id="tm-ai-settings" open>
+                    <summary>
+                        <span style="display: flex; align-items: center; gap: 6px;">
+                            ⚙️ Pengaturan API & Model AI
+                        </span>
+                        <span id="tm-settings-badge" style="font-size: 10px; color: #d97706; font-weight: 600;">Belum diisi ▾</span>
+                    </summary>
+                    <div class="tm-settings-body">
+                        <!-- API Key -->
+                        <div style="margin-bottom: 10px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                <label style="font-weight: 600; color: #374151; font-size: 11px;">GOOGLE GEMINI API KEY</label>
+                                <a href="https://aistudio.google.com/app/apikey" target="_blank" style="font-size: 10px; color: #4f46e5; text-decoration: none; font-weight: 500;">Dapatkan API Key ↗</a>
+                            </div>
+                            <div style="position: relative; display: flex; align-items: center;">
+                                <input type="password" id="tm-api-key" placeholder="AIzaSy..." style="width: 100%; box-sizing: border-box; padding: 8px 34px 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; font-family: monospace; outline: none; background: white;">
+                                <button id="tm-toggle-key-eye" type="button" style="position: absolute; right: 6px; background: none; border: none; cursor: pointer; color: #6b7280; padding: 6px; display: flex; align-items: center;" title="Lihat/Sembunyikan Key">
+                                    <svg id="tm-eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                </button>
+                            </div>
+                            <span id="tm-key-saved-badge" style="font-size: 10px; color: #059669; display: none; margin-top: 3px;">✓ API Key tersimpan otomatis di browser</span>
+                        </div>
 
-                <!-- Model Selection & Fallback Info -->
-                <div style="margin-bottom: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <label style="font-weight: 600; color: #374151; font-size: 11px;">2. MODEL AI GEMINI</label>
-                        <span style="font-size: 10px; color: #059669; font-weight: 500;">Auto-Fallback Aktif</span>
+                        <!-- Model Selection & Fallback Info -->
+                        <div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                <label style="font-weight: 600; color: #374151; font-size: 11px;">MODEL AI GEMINI</label>
+                                <span style="font-size: 10px; color: #059669; font-weight: 500;">Auto-Fallback Aktif</span>
+                            </div>
+                            <select id="tm-select-model" style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white; outline: none;">
+                                <option value="gemini-3.5-flash" selected>gemini-3.5-flash (Default - Rekomendasi)</option>
+                                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Super Ringan & Cepat)</option>
+                                <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                                <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+                                <option value="gemini-3.8-flash">gemini-3.8-flash (Terbaru)</option>
+                            </select>
+                            <div style="font-size: 10px; color: #6b7280; margin-top: 3px;">
+                                Jika model pertama limit kuota atau gagal, bot otomatis mencoba model fallback berikutnya.
+                            </div>
+                        </div>
                     </div>
-                    <select id="tm-select-model" style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white; outline: none;">
-                        <option value="gemini-3.5-flash" selected>gemini-3.5-flash (Default - Rekomendasi)</option>
-                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Super Ringan & Cepat)</option>
-                        <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-                        <option value="gemini-3.7-flash">gemini-3.7-flash</option>
-                        <option value="gemini-3.8-flash">gemini-3.8-flash (Terbaru)</option>
-                    </select>
-                    <div style="font-size: 10px; color: #6b7280; margin-top: 3px;">
-                        Jika model pertama limit kuota atau gagal, bot otomatis mencoba model fallback berikutnya.
-                    </div>
-                </div>
+                </details>
 
                 <!-- Pilihan Tanggal & Mode Rentang -->
-                <div style="margin-bottom: 12px; background: #f9fafb; padding: 10px; border-radius: 8px; border: 1px solid #e5e7eb;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                        <label style="font-weight: 600; color: #374151; font-size: 11px;">3. TANGGAL AKTIVITAS</label>
-                        <div style="display: flex; gap: 8px; font-size: 11px;">
-                            <label style="cursor: pointer; display: flex; align-items: center; gap: 3px;">
+                <div style="margin-bottom: 12px; background: #f9fafb; padding: 10px; border-radius: 10px; border: 1px solid #e5e7eb;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                        <label style="font-weight: 600; color: #374151; font-size: 11px;">TANGGAL AKTIVITAS</label>
+                        <div style="display: flex; gap: 10px; font-size: 11px;">
+                            <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 <input type="radio" name="tm-date-mode" value="single" checked> 1 Hari
                             </label>
-                            <label style="cursor: pointer; display: flex; align-items: center; gap: 3px;">
+                            <label style="cursor: pointer; display: flex; align-items: center; gap: 4px;">
                                 <input type="radio" name="tm-date-mode" value="range"> Rentang Hari
                             </label>
                         </div>
@@ -181,52 +539,55 @@
 
                     <!-- Single Date Input -->
                     <div id="tm-box-single-date">
-                        <input type="date" id="tm-input-date" style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; background: white;">
+                        <input type="date" id="tm-input-date" style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white;">
                     </div>
 
                     <!-- Range Date Inputs -->
                     <div id="tm-box-range-date" style="display: none; grid-template-columns: 1fr 1fr; gap: 8px;">
                         <div>
                             <span style="font-size: 10px; color: #6b7280;">Dari:</span>
-                            <input type="date" id="tm-input-date-start" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; background: white;">
+                            <input type="date" id="tm-input-date-start" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white;">
                         </div>
                         <div>
                             <span style="font-size: 10px; color: #6b7280;">Sampai:</span>
-                            <input type="date" id="tm-input-date-end" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; background: white;">
+                            <input type="date" id="tm-input-date-end" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white;">
                         </div>
                     </div>
                 </div>
 
-                <!-- Jam Kerja & Pengaturan Jeda 1 Menit -->
-                <div style="margin-bottom: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <!-- Jam Kerja & Istirahat -->
+                <div style="margin-bottom: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                     <div>
                         <label style="display: block; font-weight: 600; color: #374151; font-size: 11px; margin-bottom: 4px;">JAM MULAI</label>
-                        <input type="time" id="tm-work-start" value="07:30" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; background: white;">
+                        <input type="time" id="tm-work-start" value="07:30" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white;">
                     </div>
                     <div>
                         <label style="display: block; font-weight: 600; color: #374151; font-size: 11px; margin-bottom: 4px;">JAM SELESAI</label>
-                        <input type="time" id="tm-work-end" value="16:00" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; background: white;">
+                        <input type="time" id="tm-work-end" value="16:00" style="width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 11px; background: white;">
                     </div>
                 </div>
 
-                <div style="margin-bottom: 12px; font-size: 11px; color: #4b5563; display: flex; align-items: center; gap: 6px;">
-                    <input type="checkbox" id="tm-check-ishoma" checked style="cursor: pointer;">
-                    <label for="tm-check-ishoma" style="cursor: pointer;">Sertakan istirahat siang (12:00 - 13:00)</label>
+                <div style="margin-bottom: 12px; font-size: 11px; color: #4b5563; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f9fafb; padding: 8px 10px; border-radius: 8px; border: 1px solid #e5e7eb;">
+                    <label for="tm-check-ishoma" style="cursor: pointer; margin: 0; font-weight: 500;">Istirahat siang (12:00 - 13:00)</label>
+                    <label class="tm-switch">
+                        <input type="checkbox" id="tm-check-ishoma" checked>
+                        <span class="tm-slider"></span>
+                    </label>
                 </div>
 
                 <!-- Input Prompt / Deskripsi Tugas -->
-                <div style="margin-bottom: 14px;">
+                <div style="margin-bottom: 12px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <label style="font-weight: 600; color: #374151; font-size: 11px;">4. DESKRIPSI TUGAS / PROMPT</label>
+                        <label style="font-weight: 600; color: #374151; font-size: 11px;">DESKRIPSI TUGAS / PROMPT</label>
                     </div>
-                    <textarea id="tm-prompt-text" rows="3" placeholder="Contoh: Hari ini saya melakukan briefing dengan sekretariat, menghadiri bimtek di diskominfo, mengelola data pengaduan disnaker, mengelola aplikasi srikandi..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 11px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; resize: vertical; background: white; line-height: 1.4;"></textarea>
-                    <div style="font-size: 10px; color: #6b7280; margin-top: 2px;">
-                        ⚡ <em>AI otomatis membagi durasi dan memberi <strong>jeda tepat 1 menit</strong> antar aktivitas agar tidak tumpang tindih.</em>
+                    <textarea id="tm-prompt-text" rows="3" placeholder="Contoh: Hari ini saya melakukan briefing dengan sekretariat, menghadiri bimtek di diskominfo, mengelola data pengaduan..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 11px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; resize: vertical; background: white; line-height: 1.4;"></textarea>
+                    <div style="font-size: 10px; color: #6b7280; margin-top: 3px;">
+                        ⚡ <em>AI otomatis membagi durasi dan memberi <strong>jeda 1 menit</strong> antar aktivitas.</em>
                     </div>
                 </div>
 
                 <!-- Tombol Generate AI -->
-                <button id="tm-btn-generate-ai" style="width: 100%; padding: 10px; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25); transition: all 0.2s;">
+                <button id="tm-btn-generate-ai" type="button" style="width: 100%; padding: 11px; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 10px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25); transition: all 0.2s;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
                     Generate Aktivitas dengan Gemini
                 </button>
@@ -237,23 +598,23 @@
                         <span style="font-weight: 600; font-size: 11px; color: #1f2937;">
                             HASIL GENERATE (<span id="tm-preview-count">0</span> Aktivitas)
                         </span>
-                        <button id="tm-btn-clear-preview" type="button" style="background: none; border: none; color: #ef4444; font-size: 11px; cursor: pointer; text-decoration: underline;">
+                        <button id="tm-btn-clear-preview" type="button" style="background: none; border: none; color: #ef4444; font-size: 11px; cursor: pointer; text-decoration: underline; padding: 4px 6px;">
                             Hapus Semua
                         </button>
                     </div>
 
                     <!-- List Kartu Aktivitas -->
-                    <div id="tm-preview-list" style="max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;">
+                    <div id="tm-preview-list" style="max-height: 220px; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;">
                         <!-- Item kartu dimasukkan via script -->
                     </div>
 
                     <!-- Tombol Eksekusi AI -->
                     <div style="margin-top: 12px; display: flex; gap: 8px;">
-                        <button id="tm-btn-start-ai" style="flex: 1; padding: 11px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);">
+                        <button id="tm-btn-start-ai" type="button" style="flex: 1; padding: 11px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 10px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                             Mulai Auto Fill ke Kerjaku
                         </button>
-                        <button id="tm-btn-stop-ai" style="display: none; flex: 1; padding: 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 13px; align-items: center; justify-content: center; gap: 6px;">
+                        <button id="tm-btn-stop-ai" type="button" style="display: none; flex: 1; padding: 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 10px; font-size: 13px; align-items: center; justify-content: center; gap: 6px;">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
                             Berhenti
                         </button>
@@ -263,57 +624,75 @@
 
             <!-- SECTION 2: MODE MANUAL EXCEL -->
             <div id="tm-view-manual" style="display: none;">
-                <div style="margin-bottom: 14px;">
+                <div style="margin-bottom: 12px;">
                     <label style="display:block; margin-bottom: 5px; font-weight: 600; color: #4b5563; font-size: 11px;">PASTE DATA EXCEL (KOLOM A - J)</label>
                     <textarea id="tm-excel-data" rows="6" style="width:100%; box-sizing:border-box; padding: 8px; font-size:11px; font-family: monospace; border: 1px solid #d1d5db; border-radius: 8px; outline: none; resize: vertical; background: white;" placeholder="Paste data dari Excel di sini..."></textarea>
                 </div>
                 
-                <div style="margin-bottom: 14px;">
+                <div style="margin-bottom: 12px;">
                     <label style="display:block; margin-bottom: 5px; font-weight: 600; color: #4b5563; font-size: 11px;">FILTER KOLOM J (KOSONG = SEMUA)</label>
                     <input type="text" id="tm-filter-j" style="width:100%; box-sizing:border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; font-size: 11px; background: white;" placeholder="Misal: PROSES atau YES">
                 </div>
 
                 <div style="margin-top: 12px; display: flex; gap: 8px;">
-                    <button id="tm-btn-start-manual" style="flex: 1; padding: 11px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);">
+                    <button id="tm-btn-start-manual" type="button" style="flex: 1; padding: 11px; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 10px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                         Mulai Auto Fill Manual
                     </button>
-                    <button id="tm-btn-stop-manual" style="display: none; flex: 1; padding: 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 13px; align-items: center; justify-content: center; gap: 6px;">
+                    <button id="tm-btn-stop-manual" type="button" style="display: none; flex: 1; padding: 11px; background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 10px; font-size: 13px; align-items: center; justify-content: center; gap: 6px;">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
                         Berhenti
                     </button>
                 </div>
             </div>
 
-            <!-- Jeda / Delay Setting Bersama -->
-            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between;">
-                <label style="font-weight: 600; color: #4b5563; font-size: 11px;">JEDA FORM / ANTI-BAN (DETIK):</label>
-                <input type="number" id="tm-delay" value="2" step="0.5" min="0.5" style="width: 70px; box-sizing: border-box; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 11px; text-align: center; background: white;">
-            </div>
+            <!-- SECTION 3: ALAT WEB & PENGATURAN -->
+            <div id="tm-view-tools" style="display: none;">
+                <!-- Auto Click Semua Checkbox di Halaman -->
+                <div class="tm-tool-card">
+                    <div style="font-weight: 600; color: #374151; font-size: 11px; margin-bottom: 8px;">CEKLIS OTOMATIS HALAMAN</div>
+                    <div style="display: flex; gap: 8px;">
+                        <button id="tm-btn-check-all" type="button" style="flex: 1; padding: 10px; background: linear-gradient(135deg, #2563eb, #4f46e5); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                            Auto Click Checkbox
+                        </button>
+                        <button id="tm-btn-uncheck-all" type="button" style="padding: 10px 14px; background: white; color: #4b5563; border: 1px solid #d1d5db; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 12px; display: flex; align-items: center; justify-content: center;" title="Hilangkan semua ceklis di halaman">
+                            Batal
+                        </button>
+                    </div>
+                    <div style="font-size: 10px; color: #6b7280; margin-top: 6px;">
+                        Otomatis menceklis semua checkbox aktif di halaman (seperti konfirmasi penilaian aktivitas).
+                    </div>
+                </div>
 
-            <!-- Toggle Kolom Rincian Aktivitas pada Tabel Web -->
-            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between;">
-                <label for="tm-toggle-rincian-col" style="font-weight: 600; color: #4b5563; font-size: 11px; cursor: pointer;">TAMPILKAN KOLOM RINCIAN DI TABEL:</label>
-                <input type="checkbox" id="tm-toggle-rincian-col" checked style="cursor: pointer; width: 15px; height: 15px; accent-color: #4f46e5;">
-            </div>
+                <!-- Toggle Kolom Rincian Aktivitas pada Tabel Web -->
+                <div class="tm-tool-card" style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <div>
+                        <label for="tm-toggle-rincian-col" style="font-weight: 600; color: #374151; font-size: 11px; cursor: pointer; display: block; margin-bottom: 2px;">KOLOM RINCIAN DI TABEL</label>
+                        <span style="font-size: 10px; color: #6b7280;">Tampilkan rincian tooltip di kolom terpisah</span>
+                    </div>
+                    <label class="tm-switch">
+                        <input type="checkbox" id="tm-toggle-rincian-col" checked>
+                        <span class="tm-slider"></span>
+                    </label>
+                </div>
 
-            <!-- Auto Click Semua Checkbox di Halaman -->
-            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; display: flex; gap: 6px;">
-                <button id="tm-btn-check-all" type="button" style="flex: 1; padding: 8px 10px; background: linear-gradient(135deg, #2563eb, #4f46e5); color: white; border: none; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 11px; display: flex; align-items: center; justify-content: center; gap: 5px; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
-                    Auto Click Checkbox
-                </button>
-                <button id="tm-btn-uncheck-all" type="button" style="padding: 8px 10px; background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; cursor: pointer; font-weight: 600; border-radius: 8px; font-size: 11px; display: flex; align-items: center; justify-content: center;" title="Hilangkan semua ceklis di halaman">
-                    Batal
-                </button>
+                <!-- Jeda / Delay Setting Bersama -->
+                <div class="tm-tool-card" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 0;">
+                    <div>
+                        <label for="tm-delay" style="font-weight: 600; color: #374151; font-size: 11px; display: block; margin-bottom: 2px;">JEDA FORM / ANTI-BAN</label>
+                        <span style="font-size: 10px; color: #6b7280;">Waktu tunggu antar input (detik)</span>
+                    </div>
+                    <input type="number" id="tm-delay" value="2" step="0.5" min="0.5" style="width: 74px; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 12px; text-align: center; background: white;">
+                </div>
             </div>
 
             <!-- Status Box -->
-            <div id="tm-status" style="margin-top: 14px; padding: 10px 12px; background: #f3f4f6; border-left: 4px solid #9ca3af; border-radius: 8px; font-size: 11px; color: #4b5563; word-break: break-word; transition: all 0.3s;">
+            <div id="tm-status" style="margin-top: 12px; padding: 10px 12px; background: #f3f4f6; border-left: 4px solid #9ca3af; border-radius: 8px; font-size: 11px; color: #4b5563; word-break: break-word; transition: all 0.3s;">
                 <strong style="display: block; margin-bottom: 2px; color: #374151;">Status:</strong> <span id="tm-status-text" style="opacity: 0.9;">Siap digunakan.</span>
             </div>
 
-            <div style="margin-top: 14px; font-size: 10px; color: #9ca3af; text-align: center; display: flex; align-items: center; justify-content: center; gap: 4px;">
+            <div class="tm-desktop-shortcut-hint" style="margin-top: 12px; font-size: 10px; color: #9ca3af; text-align: center; display: flex; align-items: center; justify-content: center; gap: 4px;">
                 Tekan <kbd style="background: #f3f4f6; padding: 1px 4px; border-radius: 4px; border: 1px solid #d1d5db; font-family: monospace; font-weight: 600; color: #4b5563;">Ctrl</kbd> + <kbd style="background: #f3f4f6; padding: 1px 4px; border-radius: 4px; border: 1px solid #d1d5db; font-family: monospace; font-weight: 600; color: #4b5563;">Q</kbd> untuk Sembunyikan Panel
             </div>
         </div>
@@ -321,47 +700,93 @@
 
     document.body.appendChild(panel);
 
-    // --- Floating Action Button (FAB) untuk Buka/Tutup ---
-    const toggleBtn = document.createElement('button');
-    toggleBtn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>';
-    toggleBtn.style.position = 'fixed';
-    toggleBtn.style.bottom = '20px';
-    toggleBtn.style.right = '20px';
-    toggleBtn.style.width = '52px';
-    toggleBtn.style.height = '52px';
-    toggleBtn.style.borderRadius = '26px';
-    toggleBtn.style.backgroundColor = '#4f46e5';
-    toggleBtn.style.color = 'white';
-    toggleBtn.style.border = 'none';
-    toggleBtn.style.boxShadow = '0 4px 14px rgba(79, 70, 229, 0.4)';
-    toggleBtn.style.zIndex = '999998';
-    toggleBtn.style.cursor = 'pointer';
-    toggleBtn.style.display = 'none';
-    toggleBtn.title = 'Buka Bot Auto Fill Kerjaku (Ctrl+Q)';
-    document.body.appendChild(toggleBtn);
+    // --- Floating Dock (FAB Buka Panel + Tombol Cepat Ceklis, Bisa Digeser) ---
+    const fabDock = document.createElement('div');
+    fabDock.id = 'tm-fab-dock';
+    fabDock.innerHTML = `
+        <button id="tm-fab-quick-check" type="button" title="Auto Click Semua Checkbox di Halaman">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+            <span>Ceklis Semua</span>
+        </button>
+        <button id="tm-fab-toggle" type="button" title="Buka Bot Auto Fill Kerjaku (Ctrl+Q)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+        </button>
+    `;
+    document.body.appendChild(fabDock);
 
-    function togglePanel() {
-        if (panel.style.display === 'none' || panel.style.opacity === '0') {
+    const toggleBtn = document.getElementById('tm-fab-toggle');
+    const quickCheckBtn = document.getElementById('tm-fab-quick-check');
+
+    // --- Toast Notifikasi Singkat ---
+    const toastEl = document.createElement('div');
+    toastEl.id = 'tm-toast';
+    document.body.appendChild(toastEl);
+    let toastTimer = null;
+
+    function showToast(htmlMessage) {
+        toastEl.innerHTML = htmlMessage;
+        toastEl.classList.add('tm-toast-show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toastEl.classList.remove('tm-toast-show');
+        }, 2800);
+    }
+
+    function setPanelOpen(shouldOpen, persist = true) {
+        if (shouldOpen) {
             panel.style.display = 'flex';
-            toggleBtn.style.display = 'none';
+            fabDock.style.display = 'none';
             void panel.offsetWidth;
             panel.style.opacity = '1';
             panel.style.transform = 'scale(1)';
         } else {
             panel.style.opacity = '0';
             panel.style.transform = 'scale(0.95)';
-            toggleBtn.style.display = 'flex';
-            toggleBtn.style.alignItems = 'center';
-            toggleBtn.style.justifyContent = 'center';
+            fabDock.style.display = 'flex';
             setTimeout(() => {
                 if (panel.style.opacity === '0') {
                     panel.style.display = 'none';
                 }
-            }, 300);
+            }, 250);
+        }
+        if (persist) {
+            storage.set({ panel_open: shouldOpen });
         }
     }
 
-    toggleBtn.addEventListener('click', togglePanel);
+    function togglePanel() {
+        const isClosed = panel.style.display === 'none' || panel.style.opacity === '0';
+        setPanelOpen(isClosed, true);
+    }
+
+    // Muat status buka/tutup terakhir (di layar sentuh/kecil default tertutup agar tabel tidak tertutup)
+    const isTouchOrSmall = window.innerWidth <= 900 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    storage.get(['panel_open']).then((data) => {
+        let shouldOpen = !isTouchOrSmall;
+        if (data.panel_open !== undefined && data.panel_open !== null) {
+            shouldOpen = data.panel_open === true || data.panel_open === 'true';
+        }
+        if (!shouldOpen) {
+            panel.style.display = 'none';
+            panel.style.opacity = '0';
+            fabDock.style.display = 'flex';
+        } else {
+            panel.style.display = 'flex';
+            panel.style.opacity = '1';
+            fabDock.style.display = 'none';
+        }
+    });
+
+    // Tombol Minimize (Lipat ke Titlebar)
+    const btnMinimize = document.getElementById('tm-btn-minimize');
+    const minimizeIcon = document.getElementById('tm-minimize-icon');
+    btnMinimize.addEventListener('click', () => {
+        const collapsed = panel.classList.toggle('tm-collapsed');
+        minimizeIcon.innerHTML = collapsed
+            ? '<polyline points="6 9 12 15 18 9"></polyline>'
+            : '<line x1="5" y1="12" x2="19" y2="12"></line>';
+    });
+
     document.getElementById('tm-btn-close').addEventListener('click', togglePanel);
 
     document.addEventListener('keydown', function (e) {
@@ -370,33 +795,172 @@
         }
     });
 
-    // --- Drag & Drop Panel ---
+    // --- Drag & Drop untuk Floating Dock (FAB) agar Tidak Menutupi Tombol Web ---
+    let fabDragging = false;
+    let fabMoved = false;
+    let fabPointerId = null;
+    let fabStartX = 0;
+    let fabStartY = 0;
+    let fabOffsetX = 0;
+    let fabOffsetY = 0;
+
+    if (window.PointerEvent) {
+        fabDock.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            const rect = fabDock.getBoundingClientRect();
+            fabDragging = true;
+            fabMoved = false;
+            fabPointerId = e.pointerId;
+            fabStartX = e.clientX;
+            fabStartY = e.clientY;
+            fabOffsetX = e.clientX - rect.left;
+            fabOffsetY = e.clientY - rect.top;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!fabDragging || e.pointerId !== fabPointerId) return;
+            if (!fabMoved && (Math.abs(e.clientX - fabStartX) > 6 || Math.abs(e.clientY - fabStartY) > 6)) {
+                fabMoved = true;
+                try { fabDock.setPointerCapture(e.pointerId); } catch (_) { }
+            }
+            if (!fabMoved) return;
+            const maxLeft = Math.max(8, window.innerWidth - fabDock.offsetWidth - 8);
+            const maxTop = Math.max(8, window.innerHeight - fabDock.offsetHeight - 8);
+            const nextLeft = Math.min(Math.max(e.clientX - fabOffsetX, 8), maxLeft);
+            const nextTop = Math.min(Math.max(e.clientY - fabOffsetY, 8), maxTop);
+            fabDock.style.left = `${nextLeft}px`;
+            fabDock.style.top = `${nextTop}px`;
+            fabDock.style.right = 'auto';
+            fabDock.style.bottom = 'auto';
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (e.pointerId !== fabPointerId) return;
+            if (fabMoved) {
+                try { fabDock.releasePointerCapture(e.pointerId); } catch (_) { }
+            }
+            fabDragging = false;
+            fabPointerId = null;
+        });
+
+        window.addEventListener('pointercancel', (e) => {
+            if (e.pointerId !== fabPointerId) return;
+            fabDragging = false;
+            fabPointerId = null;
+        });
+
+        fabDock.addEventListener('touchmove', (e) => {
+            if (fabDragging) e.preventDefault();
+        }, { passive: false });
+    }
+
+    toggleBtn.addEventListener('click', (e) => {
+        if (fabMoved) {
+            e.preventDefault();
+            fabMoved = false;
+            return;
+        }
+        togglePanel();
+    });
+
+    // --- Drag & Drop Panel (Mendukung Mouse, Touch Android/iOS, & Stylus) ---
     let isDragging = false;
+    let activePointerId = null;
     let offsetX = 0;
     let offsetY = 0;
     const dragHandle = panel.querySelector('#tm-drag-handle');
 
-    dragHandle.addEventListener('mousedown', (e) => {
-        if (e.target.closest('#tm-btn-close')) return;
-        isDragging = true;
-        offsetX = e.clientX - panel.getBoundingClientRect().left;
-        offsetY = e.clientY - panel.getBoundingClientRect().top;
-        panel.style.transition = 'none';
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        panel.style.left = `${e.clientX - offsetX}px`;
-        panel.style.top = `${e.clientY - offsetY}px`;
+    function startDrag(clientX, clientY) {
+        const rect = panel.getBoundingClientRect();
+        panel.classList.add('tm-dragged');
+        panel.style.left = `${rect.left}px`;
+        panel.style.top = `${rect.top}px`;
         panel.style.right = 'auto';
-    });
+        panel.style.bottom = 'auto';
+        isDragging = true;
+        offsetX = clientX - rect.left;
+        offsetY = clientY - rect.top;
+        panel.style.transition = 'none';
+    }
 
-    document.addEventListener('mouseup', () => {
-        if (isDragging) {
-            isDragging = false;
-            panel.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
-        }
-    });
+    function moveDrag(clientX, clientY) {
+        if (!isDragging) return;
+        const minLeft = -(panel.offsetWidth - 80);
+        const maxLeft = window.innerWidth - 80;
+        const maxTop = window.innerHeight - 50;
+        const nextLeft = Math.min(Math.max(clientX - offsetX, minLeft), maxLeft);
+        const nextTop = Math.min(Math.max(clientY - offsetY, 0), maxTop);
+
+        panel.style.left = `${nextLeft}px`;
+        panel.style.top = `${nextTop}px`;
+        panel.style.right = 'auto';
+        panel.style.bottom = 'auto';
+    }
+
+    function endDrag() {
+        if (!isDragging) return;
+        isDragging = false;
+        activePointerId = null;
+        panel.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+    }
+
+    if (window.PointerEvent) {
+        dragHandle.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('.tm-hdr-btn')) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            activePointerId = e.pointerId;
+            try { dragHandle.setPointerCapture(e.pointerId); } catch (_) { }
+            startDrag(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging || e.pointerId !== activePointerId) return;
+            moveDrag(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (e.pointerId !== activePointerId) return;
+            try { dragHandle.releasePointerCapture(e.pointerId); } catch (_) { }
+            endDrag();
+        });
+
+        window.addEventListener('pointercancel', (e) => {
+            if (e.pointerId !== activePointerId) return;
+            endDrag();
+        });
+
+        // Cegah scroll / pull-to-refresh browser mobile saat menarik titlebar
+        dragHandle.addEventListener('touchmove', (e) => {
+            if (isDragging) e.preventDefault();
+        }, { passive: false });
+    } else {
+        // Fallback Mouse & Touch Events untuk browser lama
+        dragHandle.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.tm-hdr-btn')) return;
+            startDrag(e.clientX, e.clientY);
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            moveDrag(e.clientX, e.clientY);
+        });
+
+        document.addEventListener('mouseup', endDrag);
+
+        dragHandle.addEventListener('touchstart', (e) => {
+            if (e.target.closest('.tm-hdr-btn')) return;
+            if (e.touches.length !== 1) return;
+            startDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!isDragging || e.touches.length !== 1) return;
+            e.preventDefault();
+            moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+
+        document.addEventListener('touchend', endDrag);
+        document.addEventListener('touchcancel', endDrag);
+    }
 
     // --- Inisialisasi Nilai Default Tanggal & Preference ---
     const today = new Date();
@@ -408,11 +972,31 @@
     inputDateStart.value = todayStr;
     inputDateEnd.value = todayStr;
 
+    const aiSettingsDetails = document.getElementById('tm-ai-settings');
+    const settingsBadge = document.getElementById('tm-settings-badge');
+
+    function updateSettingsBadge(hasKey) {
+        if (!settingsBadge) return;
+        if (hasKey) {
+            settingsBadge.textContent = '✓ Siap ▾';
+            settingsBadge.style.color = '#059669';
+        } else {
+            settingsBadge.textContent = 'Isi API Key ▾';
+            settingsBadge.style.color = '#d97706';
+        }
+    }
+
     // Load saved API Key & Model
     storage.get(['gemini_api_key', 'gemini_model']).then((data) => {
         if (data.gemini_api_key) {
             document.getElementById('tm-api-key').value = data.gemini_api_key;
             document.getElementById('tm-key-saved-badge').style.display = 'inline';
+            updateSettingsBadge(true);
+            // Lipat otomatis pengaturan API jika key sudah tersimpan agar layar lebih lega
+            if (aiSettingsDetails) aiSettingsDetails.removeAttribute('open');
+        } else {
+            updateSettingsBadge(false);
+            if (aiSettingsDetails) aiSettingsDetails.setAttribute('open', '');
         }
         if (data.gemini_model && !data.gemini_model.includes('gemini-1') && !data.gemini_model.includes('gemini-2') && !data.gemini_model.includes('pro')) {
             document.getElementById('tm-select-model').value = data.gemini_model;
@@ -428,6 +1012,7 @@
         const val = e.target.value.trim();
         storage.set({ gemini_api_key: val });
         document.getElementById('tm-key-saved-badge').style.display = val ? 'inline' : 'none';
+        updateSettingsBadge(Boolean(val));
     });
 
     // Simpan Model saat diganti
@@ -441,48 +1026,31 @@
     toggleEye.addEventListener('click', () => {
         if (apiKeyInput.type === 'password') {
             apiKeyInput.type = 'text';
-            toggleEye.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+            toggleEye.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
         } else {
             apiKeyInput.type = 'password';
-            toggleEye.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+            toggleEye.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
         }
     });
 
-    // --- Tab Switcher Handlers ---
+    // --- Tab Switcher Handlers (AI Gemini | Excel | Alat Web) ---
     const tabAi = document.getElementById('tm-tab-ai');
     const tabManual = document.getElementById('tm-tab-manual');
+    const tabTools = document.getElementById('tm-tab-tools');
     const viewAi = document.getElementById('tm-view-ai');
     const viewManual = document.getElementById('tm-view-manual');
+    const viewTools = document.getElementById('tm-view-tools');
 
-    tabAi.addEventListener('click', () => {
-        tabAi.style.background = 'white';
-        tabAi.style.color = '#4f46e5';
-        tabAi.style.fontWeight = '600';
-        tabAi.style.boxShadow = '0 1px 3px rgba(0,0,0,0.08)';
+    function activateTab(activeTab, activeView) {
+        [tabAi, tabManual, tabTools].forEach(t => t.classList.remove('tm-tab-active'));
+        [viewAi, viewManual, viewTools].forEach(v => { v.style.display = 'none'; });
+        activeTab.classList.add('tm-tab-active');
+        activeView.style.display = 'block';
+    }
 
-        tabManual.style.background = 'transparent';
-        tabManual.style.color = '#6b7280';
-        tabManual.style.fontWeight = '500';
-        tabManual.style.boxShadow = 'none';
-
-        viewAi.style.display = 'block';
-        viewManual.style.display = 'none';
-    });
-
-    tabManual.addEventListener('click', () => {
-        tabManual.style.background = 'white';
-        tabManual.style.color = '#4f46e5';
-        tabManual.style.fontWeight = '600';
-        tabManual.style.boxShadow = '0 1px 3px rgba(0,0,0,0.08)';
-
-        tabAi.style.background = 'transparent';
-        tabAi.style.color = '#6b7280';
-        tabAi.style.fontWeight = '500';
-        tabAi.style.boxShadow = 'none';
-
-        viewManual.style.display = 'block';
-        viewAi.style.display = 'none';
-    });
+    tabAi.addEventListener('click', () => activateTab(tabAi, viewAi));
+    tabManual.addEventListener('click', () => activateTab(tabManual, viewManual));
+    tabTools.addEventListener('click', () => activateTab(tabTools, viewTools));
 
     // --- Radio Mode Tanggal Handlers ---
     const dateRadios = document.querySelectorAll('input[name="tm-date-mode"]');
@@ -814,6 +1382,7 @@
     btnGenerateAi.addEventListener('click', async () => {
         const apiKey = document.getElementById('tm-api-key').value.trim();
         if (!apiKey) {
+            if (aiSettingsDetails) aiSettingsDetails.setAttribute('open', '');
             alert('Silakan masukkan Google Gemini API Key terlebih dahulu!');
             document.getElementById('tm-api-key').focus();
             return;
@@ -1258,6 +1827,34 @@ DESKRIPSI TUGAS DARI PENGGUNA:
                 padding-left: 0 !important;
                 padding-right: 0 !important;
             }
+            @media (max-width: 640px) {
+                table.tm-rincian-active th.tm-split-cell,
+                table.tm-rincian-active td.tm-split-cell {
+                    min-width: 190px;
+                }
+                table.tm-rincian-active th.tm-split-cell::before,
+                table.tm-rincian-active td.tm-split-cell::before {
+                    display: none;
+                }
+                table.tm-rincian-active .tm-split-wrap {
+                    flex-direction: column;
+                }
+                table.tm-rincian-active .tm-split-left,
+                table.tm-rincian-active .tm-split-right {
+                    flex: none;
+                    width: 100%;
+                }
+                table.tm-rincian-active td.tm-split-cell .tm-split-right {
+                    border-top: 1px dashed #d1d5db;
+                    background: #f9fafb;
+                    font-size: 11.5px;
+                }
+                table.tm-rincian-active th.tm-split-cell .tm-split-right {
+                    border-top: 1px solid #ddd;
+                    font-size: 11px;
+                    padding: 4px 8px;
+                }
+            }
         `;
         document.head.appendChild(styleEl);
     }
@@ -1446,11 +2043,17 @@ DESKRIPSI TUGAS DARI PENGGUNA:
         if (isUpdatingTable) return;
         const hasRelevantChange = mutations.some(m => {
             const target = m.target;
-            if (!target || target === panel || (panel && panel.contains(target))) return false;
+            if (!target) return false;
+            if (target === panel || (panel && panel.contains(target))) return false;
+            if (target === fabDock || (fabDock && fabDock.contains(target))) return false;
+            if (target === toastEl || (toastEl && toastEl.contains(target))) return false;
             return true;
         });
-        if (hasRelevantChange && document.querySelector(TARGET_TABLE_SELECTOR)) {
-            scheduleTableEnhance();
+        if (hasRelevantChange) {
+            if (document.querySelector(TARGET_TABLE_SELECTOR)) {
+                scheduleTableEnhance();
+            }
+            scheduleQuickCheckVisibility();
         }
     });
 
@@ -1460,14 +2063,17 @@ DESKRIPSI TUGAS DARI PENGGUNA:
     });
 
     // Jalankan sekali lagi setelah jeda singkat untuk menangkap inisialisasi DataTables/Bootstrap Tooltip
-    setTimeout(enhanceActivityTable, 600);
+    setTimeout(() => {
+        enhanceActivityTable();
+        updateQuickCheckVisibility();
+    }, 600);
 
     // =========================================================================
     // --- FITUR AUTO CLICK CHECKBOX DI HALAMAN ---
     // =========================================================================
-    function toggleAllPageCheckboxes(shouldCheck) {
+    function getVisiblePageCheckboxes() {
         const allCheckboxes = Array.from(document.querySelectorAll('input[type="checkbox"]'));
-        const pageCheckboxes = allCheckboxes.filter(cb => {
+        return allCheckboxes.filter(cb => {
             // Abaikan checkbox milik panel ekstensi sendiri
             if (panel && panel.contains(cb)) return false;
             // Abaikan checkbox yang nonaktif
@@ -1478,9 +2084,27 @@ DESKRIPSI TUGAS DARI PENGGUNA:
             if (cb.offsetParent === null && style.position !== 'fixed') return false;
             return true;
         });
+    }
+
+    let quickCheckTimer = null;
+    function updateQuickCheckVisibility() {
+        if (!quickCheckBtn) return;
+        const count = getVisiblePageCheckboxes().length;
+        quickCheckBtn.style.display = count > 0 ? 'flex' : 'none';
+    }
+
+    function scheduleQuickCheckVisibility() {
+        if (quickCheckTimer) clearTimeout(quickCheckTimer);
+        quickCheckTimer = setTimeout(updateQuickCheckVisibility, 120);
+    }
+
+    function toggleAllPageCheckboxes(shouldCheck, notifyToast = false) {
+        const pageCheckboxes = getVisiblePageCheckboxes();
 
         if (pageCheckboxes.length === 0) {
-            updateStatus('Tidak ada checkbox aktif yang ditemukan di halaman ini.', 'normal');
+            const msg = 'Tidak ada checkbox aktif yang ditemukan di halaman ini.';
+            updateStatus(msg, 'normal');
+            if (notifyToast) showToast(msg);
             return;
         }
 
@@ -1500,9 +2124,13 @@ DESKRIPSI TUGAS DARI PENGGUNA:
 
         const totalChecked = pageCheckboxes.filter(cb => cb.checked).length;
         if (shouldCheck) {
-            updateStatus(`Berhasil menceklis <strong>${changedCount} checkbox</strong> (Total terceklis: <strong>${totalChecked}/${pageCheckboxes.length}</strong>).`, 'success');
+            const msg = `Berhasil menceklis <strong>${changedCount} checkbox</strong> (Total: <strong>${totalChecked}/${pageCheckboxes.length}</strong>).`;
+            updateStatus(msg, 'success');
+            if (notifyToast) showToast(`✓ ${msg}`);
         } else {
-            updateStatus(`Berhasil membatalkan <strong>${changedCount} checkbox</strong> (Total terceklis: <strong>${totalChecked}/${pageCheckboxes.length}</strong>).`, 'normal');
+            const msg = `Berhasil membatalkan <strong>${changedCount} checkbox</strong> (Total: <strong>${totalChecked}/${pageCheckboxes.length}</strong>).`;
+            updateStatus(msg, 'normal');
+            if (notifyToast) showToast(msg);
         }
     }
 
@@ -1510,10 +2138,22 @@ DESKRIPSI TUGAS DARI PENGGUNA:
     const btnUncheckAll = document.getElementById('tm-btn-uncheck-all');
 
     if (btnCheckAll) {
-        btnCheckAll.addEventListener('click', () => toggleAllPageCheckboxes(true));
+        btnCheckAll.addEventListener('click', () => toggleAllPageCheckboxes(true, false));
     }
     if (btnUncheckAll) {
-        btnUncheckAll.addEventListener('click', () => toggleAllPageCheckboxes(false));
+        btnUncheckAll.addEventListener('click', () => toggleAllPageCheckboxes(false, false));
     }
+    if (quickCheckBtn) {
+        quickCheckBtn.addEventListener('click', (e) => {
+            if (fabMoved) {
+                e.preventDefault();
+                fabMoved = false;
+                return;
+            }
+            toggleAllPageCheckboxes(true, true);
+        });
+    }
+
+    updateQuickCheckVisibility();
 
 })();

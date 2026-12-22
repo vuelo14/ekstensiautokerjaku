@@ -2,6 +2,20 @@
 
 Semua perubahan yang signifikan pada proyek Ekstensi Auto Fill Kerjaku akan didokumentasikan di file ini.
 
+## [2.3] - 2026-12-22
+
+### Ditambahkan (Added)
+- **Navigasi 3 Tab Ringkas (`AI Gemini` | `Excel` | `Alat Web`)**: Memisahkan utilitas halaman (Auto Click Checkbox, Toggle Kolom Rincian, dan Jeda Form) ke tab **`Alat Web`** dengan tampilan kartu dan *toggle switch* modern agar tab input lebih ringkas.
+- **Accordion Pengaturan API & Model AI**: Menyembunyikan input API Key dan pemilihan model ke dalam menu lipat otomatis (`✓ Siap`) jika API Key sudah tersimpan, sehingga layar langsung fokus ke Tanggal, Jam, dan Prompt.
+- **Tombol Minimize (`—`) & Penyimpanan Status Panel**: Menambahkan tombol lipat ke titlebar serta menyimpan status buka/tutup panel di storage (pada perangkat sentuh/layar kecil otomatis mulai dalam keadaan tertutup agar tidak menutupi tabel Kerjaku).
+- **Floating Dock (FAB) Dapat Digeser + Tombol Cepat `Ceklis Semua`**: Tombol melayang kini dapat digeser bebas dan secara otomatis menampilkan tombol cepat **`Ceklis Semua`** (disertai notifikasi *toast*) saat halaman memiliki checkbox aktif seperti di `penilaian_aktivitas`.
+- **Mode *Bottom Sheet* & Optimasi Layar Sentuh**: Pada layar sentuh (`pointer: coarse` / tablet & ponsel), tombol dan *toggle switch* diperbesar agar mudah disentuh, font input disesuaikan (`14–16px`) untuk mencegah *auto-zoom*, tinggi panel memakai `dvh` agar nyaman saat keyboard muncul, petunjuk `Ctrl + Q` disembunyikan otomatis, dan kolom `Aktivitas` / `Rincian Aktivitas` tersusun vertikal rapi pada ponsel layar sempit (`<= 640px`).
+
+### Diperbaiki (Fixed)
+- **Drag Titlebar di Tablet & Ponsel Android**: Mengganti mekanisme drag dari mouse-only menjadi **Pointer Events** (`pointerdown`/`pointermove`/`pointerup`/`pointercancel`) + fallback Touch/Mouse Events dengan `touch-action: none` serta pembatas layar (*viewport clamping*), sehingga titlebar panel dapat digeser lancar menggunakan jari maupun stylus tanpa memicu scroll atau *pull-to-refresh*.
+
+---
+
 ## [2.2] - 2026-11-22
 
 ### Ditambahkan (Added)
